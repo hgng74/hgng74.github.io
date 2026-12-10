@@ -86,14 +86,6 @@
             color: "#4fc3f7",
             speed: 0.024 // Bơi rất nhanh
         },
-
-        // 3. Cá đuối (cánh rộng, đuôi roi dài mảnh)
-        {
-            forward:  [">", "}", "(", "{", "-", "-", "~"],
-            backward: ["<", "{", ")", "}", "-", "-", "~"],
-            color: "#9575cd",
-            speed: 0.013
-        },
     ];
 
         let fishes = Array.from({ length: 12 }, () => {
@@ -191,7 +183,9 @@
                 b.y -= b.speed;
                 b.x += Math.sin(tick + b.y) * 0.05;
             });
-            bubbles = bubbles.filter(b => b.y > 2);
+
+            // SỬA TẠI ĐÂY: Thay đổi từ > 2 thành > 5
+            bubbles = bubbles.filter(b => b.y > 5);
 
             // --- CẬP NHẬT MỚI: Cập nhật hiệu ứng nom/num ---
             nomEffects.forEach((n, index) => {
