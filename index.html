@@ -3,263 +3,373 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ASCII Aquarium - Chill Vibe</title>
+    <title>ASCII Aquarium - Natural Wander</title>
     <style>
         body {
             background-color: #050a14;
-            color: #4dd0e1;
-            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            overflow: hidden;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             height: 100vh;
-            margin: 0;
-            overflow: hidden;
-            user-select: none;
+            font-family: 'Courier New', Courier, monospace;
         }
-        #aquarium {
-            font-size: 12px; /* Giảm nhẹ font để chứa được bể lớn hơn */
-            line-height: 1.1;
-            white-space: pre;
-            background: radial-gradient(circle at center, #0a192f 0%, #02060d 100%);
-            padding: 15px;
+        #aquarium-container {
+            position: relative;
             border: 2px solid #1e3a5f;
             border-radius: 10px;
-            box-shadow: 0 0 40px rgba(0, 188, 212, 0.2);
+            box-shadow: 0 0 40px rgba(0, 188, 212, 0.3);
+            background: radial-gradient(circle at center, #0a192f 0%, #02060d 100%);
             cursor: pointer;
+        }
+        canvas {
+            display: block;
             max-width: 98vw;
             max-height: 85vh;
-            overflow: auto;
-            scrollbar-width: none; /* Ẩn thanh cuộn Firefox */
-        }
-        #aquarium::-webkit-scrollbar {
-            display: none; /* Ẩn thanh cuộn Chrome/Safari */
         }
         .hint {
-            margin-top: 12px;
-            font-size: 13px;
+            margin-top: 15px;
             color: #546e7a;
-            letter-spacing: 0.5px;
+            font-size: 14px;
+            letter-spacing: 1px;
             text-align: center;
+            padding: 0 10px;
         }
     </style>
 </head>
 <body>
 
-    <div id="aquarium" title="Click để rắc thức ăn cho cá!"></div>
-    <div class="hint">Click vào bể để rắc thức ăn cho cá</div>
+    <div id="aquarium-container">
+        <canvas id="aquarium"></canvas>
+    </div>
+    <div class="hint">Chạm/Click vào mặt nước để thả thức ăn hoặc vào cá để thổi bong bóng!</div>
 
     <script>
-        // Tăng kích thước bể cá để lấp đầy màn hình
+        const canvas = document.getElementById('aquarium');
+        const ctx = canvas.getContext('2d');
+
         const W = 130;
         const H = 45;
-        const screen = document.getElementById('aquarium');
+        const scale = 12;
 
-        const FISH_TYPES = [
-            { r: "><((('>", l: "<')))><", color: "#ff7043", speed: 0.12 },
-            { r: "><>",     l: "<><",     color: "#ffca28", speed: 0.15 },
-            { r: "}=='>",   l: "<'=={",   color: "#ab47bc", speed: 0.10 },
-            { r: ">=))'>",  l: "<'((=<",  color: "#26a69a", speed: 0.14 },
-            { r: "><{{{*>", l: "<*}}}><", color: "#ec407a", speed: 0.13 }
-        ];
+        function resize() {
+            canvas.width = W * scale;
+            canvas.height = H * scale;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+     const FISH_TYPES = [
+        // --- CÁC LOẠI CÁ CƠ BẢN ---
+        { forward: [">", "(", "<", ">"], backward: ["<", ")", ">", "<"], color: "#ff7043", speed: 0.02 },
+        { forward: [">", "o", "<", ">"], backward: ["<", "o", ">", "<"], color: "#ffca28", speed: 0.018 },
+        { forward: [">", "(", "(", "<", ">"], backward: ["<", ")", ")", ">", "<"], color: "#ab47bc", speed: 0.015 },
+        { forward: [">", "}", "{", "<", ">"], backward: ["<", "{", "}", ">", "<"], color: "#26a69a", speed: 0.012 },
+        { forward: [">", "(", "(", "(", "<", ">"], backward: ["<", ")", ")", ")", ">", "<"], color: "#ec407a", speed: 0.01 },
+
+        // --- THÊM MỚI: CÁC LOÀI SINH VẬT BIỂN ĐẶC TRƯNG ---
+
+        // 1. Cá nóc tròn mập (ngắn, bụng phình to)
+        {
+            forward:  [">", "o", ")", "(", "<", ">"],
+            backward: ["<", "o", "(", ")", ">", "<"],
+            color: "#ffee58",
+            speed: 0.011
+        },
+
+        // 2. Cá kiếm (mũi dài nhọn hoắt ở đầu)
+        {
+            forward:  ["-", "-", ">", "o", "(", "(", "<", ">"],
+            backward: ["-", "-", "<", "o", ")", ")", ">", "<"],
+            color: "#4fc3f7",
+            speed: 0.024 // Bơi rất nhanh
+        },
+
+        // 3. Cá đuối (cánh rộng, đuôi roi dài mảnh)
+        {
+            forward:  [">", "}", "(", "{", "-", "-", "~"],
+            backward: ["<", "{", ")", "}", "-", "-", "~"],
+            color: "#9575cd",
+            speed: 0.013
+        },
+    ];
 
         let fishes = Array.from({ length: 12 }, () => {
             const type = FISH_TYPES[Math.floor(Math.random() * FISH_TYPES.length)];
             const dir = Math.random() > 0.5 ? 1 : -1;
             return {
-                x: Math.random() * (W - 15) + 5,
-                y: Math.random() * (H - 8) + 4,
-                dir: dir,
-                speed: type.speed * (0.8 + Math.random() * 0.4),
+                x: Math.random() * (W - 20) + 10,
+                y: Math.random() * (H - 10) + 5,
+                vx: dir * type.speed * (1 + Math.random()),
+                vy: (Math.random() - 0.5) * 0.02,
                 type: type,
-                wobbleOffset: Math.random() * Math.PI * 2,
-                growth: 0
+                wave: Math.random() * Math.PI * 2,
+                targetX: Math.random() * W,
+                targetY: Math.random() * H,
+                turnTimer: Math.random() * 100,
+                size: 1.0 ,
             };
         });
 
         let seaweeds = [];
-        for (let x = 4; x < W - 4; x += 8) {
+        for (let x = 5; x < W - 5; x += 10) {
             if (Math.random() > 0.3) {
                 seaweeds.push({
-                    x: x,
-                    height: Math.floor(Math.random() * 6) + 4,
+                    baseX: x,
+                    height: Math.floor(Math.random() * 5) + 5,
                     phase: Math.random() * Math.PI * 2
                 });
             }
         }
 
+        let food = [];
         let bubbles = [];
-        let foods = [];
+        let nomEffects = []; // --- THÊM MỚI: Mảng lưu hiệu ứng ăn ---
         let tick = 0;
 
-        // Rắc thức ăn khi click
-        screen.addEventListener('click', (e) => {
-            const rect = screen.getBoundingClientRect();
-            const clickX = Math.floor(((e.clientX - rect.left) / rect.width) * W);
-            for (let i = 0; i < 6; i++) {
-                foods.push({
-                    x: Math.max(2, Math.min(W - 3, clickX + (Math.random() * 12 - 6))),
-                    y: 2,
-                    speed: 0.04 + Math.random() * 0.04
+        function handleInteraction(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const x = (clientX - rect.left) / scale;
+            const y = (clientY - rect.top) / scale;
+
+            if (y <= 5) {
+                food.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 0.05,
+                    vy: 0.03 + Math.random() * 0.02
                 });
             }
+
+            fishes.forEach(f => {
+                const dist = Math.sqrt((x - f.x)**2 + (y - f.y)**2);
+                if (dist < 3) {
+                    for (let i = 0; i < 6; i++) {
+                        bubbles.push({
+                            x: f.x + (f.vx * 15) + (Math.random() - 0.5),
+                            y: f.y,
+                            char: Math.random() > 0.5 ? 'o' : '°',
+                            speed: 0.02 + Math.random() * 0.03
+                        });
+                    }
+                }
+            });
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            handleInteraction(e.clientX, e.clientY);
         });
 
-        function update() {
-            tick += 0.08;
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            handleInteraction(touch.clientX, touch.clientY);
+        }, { passive: false });
 
-            // Tạo bọt khí tự nhiên
-            if (Math.random() < 0.1) {
+        function update() {
+            tick += 0.1;
+
+            food.forEach((f, index) => {
+                f.y += f.vy;
+                f.x += f.vx;
+                if (f.y > H) food.splice(index, 1);
+            });
+
+            if (Math.random() < 0.01) {
                 bubbles.push({
                     x: Math.floor(Math.random() * (W - 6)) + 3,
                     y: H - 2,
                     char: Math.random() > 0.5 ? 'o' : '°',
-                    speed: 0.1 + Math.random() * 0.15
+                    speed: 0.02 + Math.random() * 0.03
                 });
             }
 
+            if (bubbles.length > 30) bubbles.shift();
             bubbles.forEach(b => {
                 b.y -= b.speed;
-                b.x += Math.sin(tick + b.y) * 0.1;
+                b.x += Math.sin(tick + b.y) * 0.05;
             });
             bubbles = bubbles.filter(b => b.y > 2);
 
-            foods.forEach(f => {
-                f.y += f.speed;
+            // --- CẬP NHẬT MỚI: Cập nhật hiệu ứng nom/num ---
+            nomEffects.forEach((n, index) => {
+                n.y -= 0.04; // Nổi lên
+                n.x += (Math.random() - 0.5) * 0.1; // Lắc nhẹ
+                n.life--;
+                if (n.life <= 0) nomEffects.splice(index, 1);
             });
-            foods = foods.filter(f => f.y < H - 1);
 
-            fishes.forEach(f => {
-                let targetFood = null;
-                let minDist = 25; // Tăng bán kính nhận diện thức ăn
+            fishes.forEach((f, i) => {
+                f.turnTimer--;
+                if (f.turnTimer <= 0) {
+                    f.targetX = Math.random() * W;
+                    f.targetY = Math.random() * H;
+                    f.turnTimer = 80 + Math.random() * 120;
+                }
 
-                foods.forEach(food => {
-                    const dist = Math.hypot(food.x - f.x, food.y - f.y);
-                    if (dist < minDist) {
-                        minDist = dist;
-                        targetFood = food;
+                let pushX = 0;
+                let pushY = 0;
+                fishes.forEach((other, index) => {
+                    if (i === index) return;
+                    const dx = f.x - other.x;
+                    const dy = f.y - other.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < 6) {
+                        pushX += dx / (dist + 0.1);
+                        pushY += dy / (dist + 0.1);
                     }
                 });
 
-                if (targetFood) {
-                    const dx = targetFood.x - f.x;
-                    const dy = targetFood.y - f.y;
-                    f.dir = dx >= 0 ? 1 : -1;
-                    f.x += Math.sign(dx) * f.speed * 1.3;
-                    f.y += Math.sign(dy) * 0.15;
+                let targetX = f.targetX;
+                let targetY = f.targetY;
+                let closestFood = null;
+                let minDist = 15;
 
-                    if (Math.abs(dx) < 2 && Math.abs(dy) < 1.5) {
-                        foods = foods.filter(item => item !== targetFood);
-                        f.growth += 0.1;
-                        bubbles.push({ x: f.x, y: f.y - 1, char: 'o', speed: 0.3 });
+                food.forEach(fv => {
+                    const d = Math.sqrt((f.x - fv.x)**2 + (f.y - fv.y)**2);
+                    if (d < minDist) {
+                        minDist = d;
+                        closestFood = fv;
                     }
-                } else {
-                    f.x += f.dir * f.speed;
-                    const sway = Math.sin(tick * 0.7 + f.wobbleOffset) * (0.05 + f.growth * 0.02);
-                    f.y += sway;
+                });
 
-                    const spriteLen = f.type.r.length;
-                    if (f.x <= 2) {
-                        f.x = 2;
-                        f.dir = 1;
-                    } else if (f.x >= W - spriteLen - 2) {
-                        f.x = W - spriteLen - 2;
-                        f.dir = -1;
-                    } else if (Math.random() < 0.005) {
-                        f.dir *= -1;
-                    }
+                if (closestFood) {
+                    targetX = closestFood.x;
+                    targetY = closestFood.y;
                 }
+
+                f.vx += (targetX - f.x) * 0.003;
+                f.vy += (targetY - f.y) * 0.003;
+                f.vx += pushX * 0.02;
+                f.vy += pushY * 0.02;
+                f.vx += (Math.random() - 0.5) * 0.005;
+                f.vy += (Math.random() - 0.5) * 0.005;
+
+                const maxV = 0.025;
+                f.vx = Math.max(-maxV, Math.min(maxV, f.vx));
+                f.vy = Math.max(-maxV, Math.min(maxV, f.vy));
+
+                f.x += f.vx;
+                f.y += f.vy;
+                f.wave += 0.1;
+
+                food.forEach((fv, fIndex) => {
+                    if (Math.sqrt((f.x - fv.x)**2 + (f.y - fv.y)**2) < 3) {
+                        food.splice(fIndex, 1);
+                        f.size = Math.min(4.0, f.size + 0.2);
+
+                        // --- THÊM MỚI: Tạo hiệu ứng nom/num khi ăn ---
+                        nomEffects.push({
+                            x: f.x + (f.vx * 15),
+                            y: f.y,
+                            char: Math.random() > 0.5 ? 'nom' : 'num',
+                            life: 40, // Tồn tại trong khoảng 40 khung hình
+                            vx: (Math.random() - 0.5) * 0.02
+                        });
+                    }
+                });
+
+                if (f.x <= 1) { f.x = 1; f.vx = Math.abs(f.vx); }
+                if (f.x >= W - 1) { f.x = W - 1; f.vx = -Math.abs(f.vx); }
+                if (f.y <= 5) { f.y = 5; f.vy = Math.max(0, f.vy); }
+                if (f.y >= H - 2) { f.y = H - 2; f.vy = Math.min(0, f.vy); }
             });
         }
 
-        function render() {
-            let grid = Array.from({ length: H }, () => Array(W).fill(' '));
-            let colors = Array.from({ length: H }, () => Array(W).fill('#4dd0e1'));
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.font = `bold ${scale}px 'Courier New'`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
 
-            const setCell = (x, y, char, color) => {
-                const ix = Math.round(x);
-                const iy = Math.round(y);
-                if (ix >= 0 && ix < W && iy >= 0 && iy < H) {
-                    grid[iy][ix] = char;
-                    if (color) colors[iy][ix] = color;
-                }
-            };
-
-            // 1. Mặt nước (Không biến động mạnh như trước vì bỏ waveBoost)
-            for (let x = 1; x < W - 1; x++) {
-                const wave = Math.sin(x * 0.2 + tick * 1.2);
-                const char = wave > 0.2 ? '~' : (wave < -0.2 ? '-' : '≈');
-                setCell(x, 1, char, '#00e5ff');
-            }
-
-            // 2. Rong biển
-            seaweeds.forEach(s => {
-                for (let i = 0; i < s.height; i++) {
-                    const sway = Math.round(Math.sin(tick * 0.8 + s.phase + i * 0.5));
-                    const char = (i + Math.floor(tick)) % 2 === 0 ? '(' : ')';
-                    setCell(s.x + sway, H - 2 - i, char, '#2e7d32');
-                }
-            });
-
-            // 3. Thức ăn (Màu cam)
-            foods.forEach(f => {
-                setCell(f.x, f.y, '•', '#ff9800');
-            });
-
-            // 4. Bọt khí
-            bubbles.forEach(b => {
-                setCell(b.x, b.y, b.char, '#b2ebf2');
-            });
-
-            // 5. Cá
-            fishes.forEach(f => {
-                const sprite = f.dir === 1 ? f.type.r : f.type.l;
-                for (let i = 0; i < sprite.length; i++) {
-                    setCell(f.x + i, f.y, sprite[i], f.type.color);
-                }
-            });
-
-            // 6. Đáy cát & Khung
+            // Vẽ đáy
             for (let x = 1; x < W - 1; x++) {
                 const sandChar = (x % 3 === 0) ? '.' : ((x % 5 === 0) ? ',' : '_');
-                setCell(x, H - 1, sandChar, '#8d6e63');
+                ctx.fillStyle = '#8d6e63';
+                ctx.fillText(sandChar, x * scale, (H - 1) * scale);
             }
-            for (let y = 1; y < H; y++) {
-                setCell(0, y, '│', '#1e3a5f');
-                setCell(W - 1, y, '│', '#1e3a5f');
-            }
-            setCell(0, H - 1, '└', '#1e3a5f');
-            setCell(W - 1, H - 1, '┘', '#1e3a5f');
 
-            // Build HTML hiệu quả
-            let html = '';
-            for (let y = 0; y < H; y++) {
-                let rowHtml = '';
-                let currentColor = colors[y][0];
-                let buffer = '';
-
-                for (let x = 0; x < W; x++) {
-                    const ch = grid[y][x].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                    if (colors[y][x] === currentColor) {
-                        buffer += ch;
-                    } else {
-                        rowHtml += `<span style="color:${currentColor}">${buffer}</span>`;
-                        currentColor = colors[y][x];
-                        buffer = ch;
-                    }
+            // Vẽ rong biển
+            seaweeds.forEach(s => {
+                for (let i = 0; i < s.height; i++) {
+                    const sway = Math.sin(tick * 0.3 + s.phase + i * 0.4) * (i * 0.3);
+                    const char = (i + Math.floor(tick * 1)) % 2 === 0 ? '(' : ')';
+                    ctx.fillStyle = '#2e7d32';
+                    ctx.fillText(char, (s.baseX + sway) * scale, (H - 2 - i) * scale);
                 }
-                rowHtml += `<span style="color:${currentColor}">${buffer}</span>`;
-                html += rowHtml + '\n';
+            });
+
+            // Vẽ bong bóng
+            bubbles.forEach(b => {
+                ctx.fillStyle = '#b2ebf2';
+                ctx.fillText(b.char, b.x * scale, b.y * scale);
+            });
+
+            // Vẽ thức ăn
+            food.forEach(f => {
+                ctx.fillStyle = '#ffa726';
+                ctx.fillText('•', f.x * scale, f.y * scale);
+            });
+
+            // --- THÊM MỚI: Vẽ hiệu ứng nom/num ---
+            nomEffects.forEach(n => {
+                ctx.fillStyle = '#ffffff'; // Màu trắng để nổi bật
+                ctx.fillText(n.char, n.x * scale, n.y * scale);
+            });
+
+            // Vẽ cá
+            fishes.forEach(f => {
+                let prevX = f.x;
+                let prevY = f.y;
+                const parts = f.vx >= 0 ? f.type.forward : f.type.backward;
+                const dir = f.vx >= 0 ? 1 : -1;
+                const spacing = 0.45 * f.size;
+
+                for (let i = 0; i < parts.length; i++) {
+                    const segmentWave = Math.sin(f.wave - i * 0.5) * (i * 0.02);
+                    let currentX = f.x - (i * spacing * dir);
+                    let currentY = prevY + segmentWave;
+
+                    ctx.save();
+                    ctx.translate(currentX * scale, currentY * scale);
+                    ctx.scale(f.size, f.size);
+                    ctx.shadowBlur = 8;
+                    ctx.shadowColor = f.type.color;
+                    ctx.fillStyle = f.type.color;
+                    ctx.fillText(parts[i], 0, 0);
+                    ctx.restore();
+
+                    prevX = currentX;
+                    prevY = currentY;
+                }
+                ctx.shadowBlur = 0;
+            });
+
+            // Vẽ mặt nước
+            ctx.fillStyle = '#00e5ff';
+            for (let x = 1; x < W - 1; x++) {
+                const wave = Math.sin(x * 0.2 + tick * 0.4);
+                const char = wave > 0.2 ? '~' : (wave < -0.2 ? '-' : '≈');
+                ctx.fillText(char, x * scale, 5 * scale);
             }
 
-            screen.innerHTML = html;
+            // Vẽ khung
+            ctx.fillStyle = '#1e3a5f';
+            for (let y = 1; y < H; y++) {
+                ctx.fillText('│', 0 * scale, y * scale);
+                ctx.fillText('│', (W - 1) * scale, y * scale);
+            }
+            ctx.fillText('└', 0 * scale, (H - 1) * scale);
+            ctx.fillText('┘', (W - 1) * scale, (H - 1) * scale);
+
+            requestAnimationFrame(loop);
         }
 
         function loop() {
             update();
-            render();
-            requestAnimationFrame(loop);
+            draw();
         }
 
         loop();
